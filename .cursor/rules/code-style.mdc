@@ -1,0 +1,94 @@
+---
+description: Luau code style and naming conventions
+globs: ["**/*.lua"]
+alwaysApply: true
+---
+
+# Code Style Guidelines
+
+## Type Checking
+
+- **ALWAYS** start files with `--!strict` directive
+- All function parameters must have type annotations
+- All function return types must be declared
+- All exported types should use `export type`
+
+## Naming Conventions
+
+### Classes and Types
+
+- **Classes**: PascalCase (e.g., `Plant`, `WaterSystem`, `PlayerSession`)
+- **Type Exports**: `export type Class = typeof(ClassName.new())`
+
+### Functions and Methods
+
+- **Methods/Functions**: PascalCase (e.g., `GetGrowthPercent`, `AddTix`, `BuildSnapshot`)
+- **Private/Internal**: Prefix with underscore `_PrivateMethod`
+
+### Variables
+
+- **Properties**: PascalCase for class properties
+- **Locals**: camelCase for local variables
+- **Constants**: UPPER_SNAKE_CASE (e.g., `MAX_CPS`, `CLICK_PROC_BASE`)
+
+### Files
+
+- **Services**: Must end with `Service` (e.g., `PlantService.lua`)
+- **Controllers**: Must end with `Controller` (e.g., `ClickController.lua`)
+- **Modules**: Descriptive PascalCase (e.g., `PlayerSession.lua`, `SeedRNG.lua`)
+
+## File Organization
+
+Structure files in this order:
+
+1. `--!strict` directive at the top
+2. Service imports (game:GetService)
+3. Local variables and dependencies (requires)
+4. Class table definition
+5. Constructor (`.new()` function)
+6. Type exports (AFTER constructor - Luau reads top to bottom)
+7. Public methods
+8. Private methods (if any)
+9. Return statement
+
+## Common Luau Types
+
+- **Primitives**: `string`, `number`, `boolean`
+- **Roblox**: `Instance`, `Model`, `Part`, `Script`, `Player`, `Folder`
+- **Arrays**: `{string}`, `{number}`, `{ClassName}`
+- **Dictionaries**: `{[string]: number}`, `{[string]: Class}`
+- **Optional**: `string?`, `number?`, `Class?`
+- **Union**: `string | number`
+- **Function**: `(param: string) -> number`
+- **Any (use sparingly)**: `any` - only for dependency injection before Init
+
+## Example
+
+```lua
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config.Plant)
+
+local PlantService = {}
+PlantService.__index = PlantService
+
+function PlantService.new(): Class
+    local self = {
+        _sessions = {} :: {[Player]: any},
+        _config = Config,
+    }
+    setmetatable(self, PlantService)
+    return self
+end
+
+export type Class = typeof(PlantService.new())
+
+function PlantService:GetGrowthPercent(player: Player): number
+    local session = self._sessions[player]
+    if not session then return 0 end
+    return session.Plant:GetGrowthPercent()
+end
+
+return PlantService
+```

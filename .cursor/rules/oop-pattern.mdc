@@ -1,0 +1,131 @@
+---
+description: Object-oriented programming pattern for all classes
+globs: ["**/Modules/**/*.lua", "**/Services/**/*.lua", "**/Controller/**/*.lua"]
+alwaysApply: false
+---
+
+# OOP Pattern for Classes
+
+## Standard Class Structure
+
+Use this pattern for ALL classes (Services, Controllers, and Modules):
+
+```lua
+--!strict
+local ClassName = {}
+ClassName.__index = ClassName
+
+-- Constructor
+function ClassName.new(): Class
+    local self = {
+        property1 = "value",
+        property2 = 0,
+        _privateProperty = nil :: any,
+    }
+    setmetatable(self, ClassName)
+    return self
+end
+
+-- Export type AFTER constructor (Luau reads top to bottom)
+export type Class = typeof(ClassName.new())
+
+-- Public Methods
+function ClassName:PublicMethod(param: string): number
+    return self:_PrivateHelper(param)
+end
+
+-- Private Methods (prefix with underscore)
+function ClassName:_PrivateHelper(param: string): number
+    -- implementation
+    return 0
+end
+
+return ClassName
+```
+
+## Key OOP Principles
+
+1. **Class Table**: Define a table for the class and set `__index` to itself
+2. **Constructor**: Use `.new()` function that returns a typed instance
+3. **Type Export**: ALWAYS export the class type AFTER the constructor using `export type Class = typeof(ClassName.new())`
+   - Luau reads top to bottom, so the constructor must exist first
+4. **Metatables**: Use `setmetatable(self, ClassName)` to enable method calls
+5. **Method Definition**: Use colon notation (`:`) for methods - this automatically passes `self`
+6. **Private Methods**: Prefix with underscore (`_MethodName`)
+
+## Property Initialization
+
+- Initialize all properties in the constructor
+- Use type annotations for properties that will be set later: `_service = nil :: any`
+- Set proper types after dependency injection in `Init()`
+
+## Method Patterns
+
+### Public Methods
+
+```lua
+function ClassName:PublicMethod(param: string): boolean
+    -- Validate input
+    if not param or param == "" then
+        return false
+    end
+    
+    -- Perform operation
+    self.property1 = param
+    return true
+end
+```
+
+### Private Methods
+
+```lua
+function ClassName:_CalculateInternal(value: number): number
+    return value * self.property2
+end
+```
+
+## Composition Over Inheritance
+
+- Use composition (PlayerSession owns Wallet, Plant, etc.)
+- Avoid deep inheritance hierarchies
+- Each class has a single, clear responsibility
+
+## Example: PlayerSession Module
+
+```lua
+--!strict
+local Wallet = require(script.Parent.Wallet)
+local Plant = require(script.Parent.Plant)
+
+local PlayerSession = {}
+PlayerSession.__index = PlayerSession
+
+function PlayerSession.new(player: Player): Class
+    local self = {
+        Player = player,
+        Wallet = Wallet.new(),
+        Plant = Plant.new(),
+        IsPrestiging = false,
+        IsPlantGrowing = false,
+    }
+    setmetatable(self, PlayerSession)
+    return self
+end
+
+export type Class = typeof(PlayerSession.new())
+
+function PlayerSession:BuildSnapshot(): StateVM
+    return {
+        tix = self.Wallet:GetBalance(),
+        growthPct = self.Plant:GetGrowthPercent(),
+        -- ... more fields
+    }
+end
+
+function PlayerSession:Destroy()
+    self.Wallet = nil :: any
+    self.Plant = nil :: any
+end
+
+return PlayerSession
+```

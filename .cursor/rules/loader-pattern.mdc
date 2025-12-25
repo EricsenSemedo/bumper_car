@@ -1,0 +1,309 @@
+---
+description: Loader module dependency injection pattern for services and controllers
+globs: ["**/Services/**/*.lua", "**/Controller/**/*.lua", "**/Main.*.lua"]
+alwaysApply: false
+---
+
+# Loader Module Pattern
+
+## Overview
+
+This project uses the **Loader** module from RbxUtil (`sleitnick/loader@2.0.0`) to automatically load and initialize services and controllers.
+
+**Key Concepts:**
+
+- Two-phase initialization: `Init()` then `Start()`
+- Dependency injection via services/controllers table
+- No `_G` or direct requires between services
+- Services end with `Service`, Controllers end with `Controller`
+
+## Service/Controller Structure
+
+```lua
+--!strict
+local MyService = {}
+MyService.__index = MyService
+
+function MyService.new(): Class
+    local self = {
+        -- Properties
+        _property = "value",
+        
+        -- Dependencies (injected in Init)
+        _otherService = nil :: any,
+        _playerSessionService = nil :: any,
+    }
+    setmetatable(self, MyService)
+    return self
+end
+
+export type Class = typeof(MyService.new())
+
+-- Phase 1: Dependency Injection
+function MyService:Init(services: { [string]: any })
+    -- Get references to other services
+    self._otherService = services.OtherService
+    self._playerSessionService = services.PlayerSessionService
+    
+    -- Setup data structures
+    -- Register event connections (but don't start listening yet)
+end
+
+-- Phase 2: Start Operations
+function MyService:Start()
+    -- Start listening to events
+    -- Begin operations
+    -- All dependencies are now available and initialized
+    
+    self._otherService:DoSomething()
+end
+
+return MyService
+```
+
+## Two-Phase Loading
+
+### Phase 1: Init()
+
+**Purpose:** Dependency injection and setup
+
+**Do:**
+
+- Store references to other services/controllers
+- Initialize data structures
+- Set up configuration
+- Prepare event connections (don't connect yet)
+
+**Don't:**
+
+- Call methods on other services (they're not ready yet)
+- Start listening to events
+- Begin operations
+
+```lua
+function MyService:Init(services: { [string]: any })
+    -- ✅ Good: Store references
+    self._economyService = services.EconomyService
+    self._plantService = services.PlantService
+    
+    -- ✅ Good: Initialize data
+    self._sessions = {}
+    self._config = require(ReplicatedStorage.Shared.Config.Plant)
+    
+    -- ❌ Bad: Don't call other services yet
+    -- self._economyService:GetBalance(player) -- Other service not ready!
+end
+```
+
+### Phase 2: Start()
+
+**Purpose:** Begin operations
+
+**Do:**
+
+- Start listening to events
+- Call methods on other services
+- Begin gameplay loops
+- Connect to player events
+
+**Don't:**
+
+- Store new service references (should be in Init)
+
+```lua
+function MyService:Start()
+    -- ✅ Good: Now we can use other services
+    packets.Click.listen(function(data, player)
+        self._economyService:AddTix(player, 1)
+        self._plantService:AddGrowth(player, 1)
+    end)
+    
+    -- ✅ Good: Start gameplay loops
+    game.Players.PlayerAdded:Connect(function(player)
+        self:CreateSession(player)
+    end)
+end
+```
+
+## Bootstrap Scripts
+
+### Server Bootstrap
+
+```lua
+--!strict
+-- ServerScriptService/Server/Main.server.lua
+local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Loader = require(ReplicatedStorage.Packages.Loader)
+
+-- Load all services from Services folder
+local services = Loader.LoadDescendants(ServerScriptService.Server.Services, Loader.MatchesName("Service$"))
+
+-- Phase 1: Initialize all services (dependency injection)
+for _, service in services do
+    if service.Init then
+        service:Init(services)
+    end
+end
+
+-- Phase 2: Start all services
+for _, service in services do
+    if service.Start then
+        task.spawn(function()
+            service:Start()
+        end)
+    end
+end
+
+print("✅ Server initialized")
+```
+
+### Client Bootstrap
+
+```lua
+--!strict
+-- StarterPlayer/StarterPlayerScripts/Client/Main.client.lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+local Loader = require(ReplicatedStorage.Packages.Loader)
+local localPlayer = Players.LocalPlayer
+
+-- Load all controllers from Controller folder
+local controllers = Loader.LoadDescendants(
+    script.Parent.Controller, 
+    Loader.MatchesName("Controller$")
+)
+
+-- Phase 1: Initialize all controllers
+for _, controller in controllers do
+    if controller.Init then
+        controller:Init(controllers)
+    end
+end
+
+-- Phase 2: Start all controllers
+for _, controller in controllers do
+    if controller.Start then
+        task.spawn(function()
+            controller:Start()
+        end)
+    end
+end
+
+print("✅ Client initialized")
+```
+
+## Dependency Injection Pattern
+
+### Accessing Other Services
+
+```lua
+function PlayerSessionService:Init(services: { [string]: any })
+    -- Store references by service name
+    self._economyService = services.EconomyService
+    self._plantService = services.PlantService
+    self._seedService = services.SeedService
+    self._saveService = services.SaveService
+end
+
+function PlayerSessionService:CreateSession(player: Player): PlayerSession
+    local session = PlayerSession.new(player)
+    self._sessions[player] = session
+    
+    -- Now we can use injected services
+    self._economyService:InitializeWallet(player)
+    self._plantService:InitializePlant(player)
+    
+    return session
+end
+```
+
+### Service Communication
+
+```lua
+-- ✅ Good: Services communicate through public methods
+function PlantService:OnGrowthComplete(player: Player)
+    local session = self._playerSessionService:GetSession(player)
+    
+    -- Notify other services
+    self._seedService:TryDropSeed(player, 0.60) -- 60% chance
+    
+    -- Update state
+    session.Plant:IncrementStage()
+end
+
+-- ❌ Bad: Don't access internal state directly
+-- local wallet = otherService._sessions[player].Wallet -- NO!
+```
+
+## Loader Guidelines
+
+1. **Naming Convention**
+   - Services must end with `Service`
+   - Controllers must end with `Controller`
+   - Loader uses regex matching: `Loader.MatchesName("Service$")`
+
+2. **Init Method**
+   - Receives services/controllers table as parameter
+   - Use for dependency injection and setup only
+   - Don't call methods on other services yet
+
+3. **Start Method**
+   - Use for starting operations
+   - All dependencies are now initialized
+   - Safe to call methods on other services
+
+4. **Separation of Concerns**
+   - Init runs for ALL modules first
+   - Then Start runs for ALL modules
+   - This ensures all dependencies are ready
+
+5. **No Direct Requires Between Services**
+   - Don't require other services directly
+   - Use dependency injection via Init()
+   - Services table provides all references
+
+## Example: Complete Service
+
+```lua
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local packets = require(ReplicatedStorage.Shared.Network.Packets)
+
+local EconomyService = {}
+EconomyService.__index = EconomyService
+
+function EconomyService.new(): Class
+    local self = {
+        _playerSessionService = nil :: any,
+    }
+    setmetatable(self, EconomyService)
+    return self
+end
+
+export type Class = typeof(EconomyService.new())
+
+function EconomyService:Init(services: { [string]: any })
+    -- Dependency injection
+    self._playerSessionService = services.PlayerSessionService
+end
+
+function EconomyService:Start()
+    -- Start listening to packets
+    packets.BuyUpgrade.listen(function(data, player)
+        self:PurchaseUpgrade(player, data.id)
+    end)
+end
+
+function EconomyService:AddTix(player: Player, amount: number): boolean
+    local session = self._playerSessionService:GetSession(player)
+    if not session then return false end
+    
+    session.Wallet:Add(amount)
+    return true
+end
+
+return EconomyService
+```

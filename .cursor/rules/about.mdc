@@ -1,0 +1,144 @@
+---
+alwaysApply: true
+---
+
+# Bumper Havoc - Roblox Game Project
+
+## Overview
+
+A physics-driven bumper car arena game with custom collision mechanics. Every collision uses calculated velocity, mass, and impact angles—not scripted animations.
+
+## Tech Stack
+
+- **Platform:** Roblox (Luau)
+- **Movement:** VectorForce / LinearVelocity (NOT standard Roblox vehicle scripts)
+- **Physics:** CustomPhysicalProperties for friction/elasticity tuning
+- **AI:** PathfindingService for PVE boss behavior
+
+## Game Modes
+
+1. **Destruction Derby (PVP):** Battle royale—knock opponents out or deplete their integrity bar
+2. **Boss Bash (PVE):** Co-op vs AI "Juggernaut" vehicles with armor phases
+3. **Volt Racing:** Obstacle tracks where bumping is strategic
+4. **Sumo King:** Hold center stage while gravity pulls you toward edges
+
+## Core Systems
+
+- **Hit Detection:** Impact magnitude → damage/knockback calculation
+- **Health/Integrity:** UI bar depleted by high-speed hits
+- **Round Controller:** Lobby → Intermission → Teleport → Match → Winner
+- **Dynamic Arenas:** Moving platforms, electrical hazards, Power Zones
+
+## Task Management (Trello Kanban)
+
+**Columns:** Backlog → Sprint → In Progress → Review → Complete | Bugs (separate lane)
+
+**Workflow:**
+
+- Tasks start in **Backlog**, get pulled into **Sprint** during planning
+- Only move to **In Progress** when actively working (limit WIP)
+- **Review** = code review + in-game testing by another team member
+- **Bugs** are logged separately and prioritized into sprints
+
+---
+
+## Sprint 1: Physics Foundation
+
+### 🚗 CARD 1: Bumper Car Chassis (BLOCKER - do first)
+
+**Assignee:** 1 dev | **Dependency:** None
+
+**Subtasks:**
+
+- [ ] Create BaseCar model (body, wheels, seat, VehicleSeat)
+- [ ] Attach VectorForce to chassis for forward/backward thrust
+- [ ] Attach AngularVelocity for steering rotation
+- [ ] Add Attachment points for force application
+- [ ] Expose `CarController` ModuleScript with `:Accelerate(power)`, `:Steer(direction)`, `:Brake()`
+
+**✅ Definition of Done:**
+> Car moves forward/backward and turns when calling controller methods. No input wired yet—just API works when tested via command bar.
+
+---
+
+### 🎮 CARD 2: Input System (CAN PARALLEL with Card 1)
+
+**Assignee:** 1 dev | **Dependency:** None (uses stub/interface)
+
+**Subtasks:**
+
+- [ ] Create `InputHandler` ModuleScript in ReplicatedStorage
+- [ ] Map keyboard: WASD / Arrow keys → `{forward, backward, left, right}`
+- [ ] Map mobile: on-screen joystick + boost button
+- [ ] Map controller: Left stick + triggers
+- [ ] Fire `InputChanged` event with normalized direction vector
+
+**✅ Definition of Done:**
+> `InputHandler` fires events for all 3 input types. Test with a print statement showing direction vector. Does NOT require car—just logs input.
+
+---
+
+### ⚡ CARD 3: Physics Tuning (DEPENDS ON Card 1)
+
+**Assignee:** 1 dev | **Dependency:** Card 1 complete
+
+**Subtasks:**
+
+- [ ] Set `CustomPhysicalProperties` on chassis (Friction: 0.3, Elasticity: 0.8, Density: 2)
+- [ ] Tune elasticity so cars bounce on collision (not stick)
+- [ ] Add mass variance config for future "heavy" vs "light" cars
+- [ ] Test car-to-car collision: both should recoil
+
+**✅ Definition of Done:**
+> Two cars colliding at speed bounce apart visibly. Neither clips through the other or sticks. Feels "bumper car-like."
+
+---
+
+### 💥 CARD 4: Hit Detection & Knockback (DEPENDS ON Cards 1 + 3)
+
+**Assignee:** 1 dev | **Dependency:** Cards 1 & 3 complete
+
+**Subtasks:**
+
+- [ ] Create `CollisionHandler` script on each car
+- [ ] Listen to `.Touched` on chassis hitbox
+- [ ] Calculate impact force: `magnitude = (relativeVelocity * mass)`
+- [ ] Apply knockback Impulse to struck car
+- [ ] Fire `OnHit(attackerCar, victimCar, damage)` event
+
+**✅ Definition of Done:**
+> When car A rams car B, B gets knocked back proportional to A's speed. `OnHit` event fires with correct damage number. Console logs show values.
+
+---
+
+### 🔗 CARD 5: Integration & Test Drive (DEPENDS ON Cards 1-4)
+
+**Assignee:** Whole team | **Dependency:** All above complete
+
+**Subtasks:**
+
+- [ ] Wire `InputHandler` → `CarController` on player spawn
+- [ ] Place 2 spawn points in test arena
+- [ ] Playtest with 2 players: drive, collide, observe knockback
+- [ ] Log any physics bugs to Bugs column
+
+**✅ Definition of Done:**
+> Two players can drive cars, collide, and see knockback. No game-breaking bugs. Sprint 1 is shippable as a "physics demo."
+
+---
+
+## Sprint Roadmap (High-Level)
+
+| Sprint | Focus |
+| ------ | ----- |
+| 1 | Physics foundation—chassis, collision tuning, hit detection, input mapping |
+| 2 | PVP core—health system, arena boundaries, round logic, leaderboards |
+| 3 | Expansion—PVE AI, boss mechanics, racing checkpoints, speed boosters |
+| 4 | Polish—VFX (sparks, motion blur), spatial audio, camera shake, garage UI |
+
+## Code Guidelines
+
+- Prioritize physics accuracy over visual scripting
+- Use Impulse for speed bursts, not Velocity overrides
+- Calculate knockback from `(velocity * mass) / angle` style formulas
+- Keep collision responses "bouncy" not "sticky"
